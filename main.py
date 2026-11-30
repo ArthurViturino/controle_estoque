@@ -1,6 +1,6 @@
-# v1.8.2 - Sistema de Controle de Estoque em Python.
+# v1.8.3 - Sistema de Controle de Estoque em Python.
 
-# Bibliotecas.
+# Bibliotecas e importações.
 import json
 import os
 import unicodedata
@@ -8,7 +8,15 @@ from database import (
     CONTINUAR_DADOS_ANTIGOS,
     ENCERRAR_SISTEMA,
     SINCRONIZACAO_REALIZADA,
+    PRIMEIRA_SINCRONIZACAO,
+    RECUPERACAO_DISPONIVEL,
+    PRIMEIRA_EXECUCAO,
+    RECUPERACAO_INDISPONIVEL,
+    inicializar_banco,
+    conectar_banco_existente,
+    verificar_recuperacao_estoque,
     verificar_sincronizacao,
+    sincronizar_banco,
     consulta_produtos,
 )
 
@@ -30,33 +38,41 @@ def carregar_estoque():
             with open("estoque.json", "r", encoding="utf-8") as arquivo:
                 estoque = json.load(arquivo)
         except json.JSONDecodeError:
-            print("Erro: O arquivo estoque.json está corrompido. Criando um novo arquivo.")
-            estoque = []
-            with open("estoque.json", "w", encoding="utf-8") as arquivo:
-                json.dump(estoque, arquivo, ensure_ascii=False, indent=4)
+            raise ValueError("Erro: O arquivo estoque.json não contém um JSON válido.")
+        if not isinstance(estoque, list):
+            raise ValueError("Erro: O arquivo estoque.json não contém uma lista válida.")
     else:
-        estoque = []
-        with open("estoque.json", "w", encoding="utf-8") as arquivo:
-            json.dump(estoque, arquivo, ensure_ascii=False, indent=4)
+            raise FileNotFoundError("Erro: O arquivo estoque.json não foi encontrado.")
     return estoque
 
 # Menu principal do sistema.
-def exibir_menu(modo_somente_leitura):
+def exibir_menu(modo_somente_leitura, modo_recuperacao):
 
     print("\n=== Sistema de Controle de Estoque ===")
 
-    if modo_somente_leitura:
+    if modo_recuperacao:
+        print("\n[MODO DE RECUPERAÇÃO]")
+        print("O sistema está em modo de recuperação de dados.")
+        print("Operações de estoque estão temporariamente bloqueadas.")
+
+        print("0 - Encerrar o sistema")
+        print("1 - Visualizar Estoque Atual")
+
+    elif modo_somente_leitura:
         print("\n[MODO SOMENTE LEITURA]")
         print("Os dados exibidos são da última sincronização.")
         print("Operações de estoque estão temporariamente bloqueadas.")
 
-    print("0 - Encerrar o sistema")
-    print("1 - Visualizar Estoque Atual")
+        print("0 - Encerrar o sistema")
+        print("1 - Visualizar Estoque Atual")
 
-    if not modo_somente_leitura:
+    else:
+        print("0 - Encerrar o sistema")
+        print("1 - Visualizar Estoque Atual")
         print("2 - Registrar Entrada de Produto")
         print("3 - Registrar Saída de Produto")
         print("4 - Gerenciar Produtos")
+        print("5 - Sincronizar banco de dados")
 
     opcao_usuario = input("Escolha uma opção: ")
 
@@ -526,31 +542,104 @@ def pesquisar_produto(estoque_produtos):
 
 # Loop de suporte para o sistema principal.
 def main():
+    modo_recuperacao = False
+    try:
+        estoque_produtos = carregar_estoque()
+    except ValueError as e:
+        print(f"Erro ao carregar o estoque: {e}")
 
-    resultado_sincronizacao = verificar_sincronizacao()
-    modo_somente_leitura = (
-        resultado_sincronizacao == CONTINUAR_DADOS_ANTIGOS
-    )
-    if resultado_sincronizacao == ENCERRAR_SISTEMA:
-        print("Encerrando o sistema...")
-        return
+        try:
+            conectar_banco_existente()
+            resultado_recuperacao = verificar_recuperacao_estoque()
 
-    if resultado_sincronizacao not in [
-        CONTINUAR_DADOS_ANTIGOS,
-        SINCRONIZACAO_REALIZADA
-    ]:
-        raise ValueError(
-            f"Resultado de sincronização desconhecido: {resultado_sincronizacao}"
-        )
+        except FileNotFoundError:
+            print("Não foi possível recuperar o estoque: banco de dados não encontrado.")
+            return
 
-    estoque_produtos = carregar_estoque()
-    
+        if resultado_recuperacao == RECUPERACAO_DISPONIVEL:
+            resposta = input("Deseja visualizar os dados da última sincronização? (s/n): ").strip().lower()
+
+            while resposta not in ["s", "sim", "ss", "n", "não", "nao"]:
+                print("Opção inválida.")
+                resposta = input("Deseja visualizar os dados da última sincronização? (s/n)").strip().lower()
+
+            if resposta in ["s", "sim", "ss"]:
+                modo_recuperacao = True
+                estoque_produtos = consulta_produtos()
+                modo_somente_leitura = True
+            else:
+                print("Encerrando o sistema.")
+                return
+        else:
+            print("Não foi possível recuperar o estoque.")
+            return
+
+    except FileNotFoundError as e:
+        print(f"Erro ao carregar o estoque: {e}")
+
+        try:
+            conectar_banco_existente()
+
+        except FileNotFoundError:
+            print("Primeira execução do sistema. Nenhum dado de estoque encontrado.")
+            estoque_produtos = []
+            salvar_estoque(estoque_produtos)
+            inicializar_banco()
+            modo_somente_leitura = False
+
+        else:
+            resultado_recuperacao = verificar_recuperacao_estoque()
+
+            if resultado_recuperacao == RECUPERACAO_DISPONIVEL:
+                modo_recuperacao = True
+                estoque_produtos = consulta_produtos()
+                modo_somente_leitura = True
+            elif resultado_recuperacao == PRIMEIRA_EXECUCAO:
+                print("Primeira execução do sistema. Nenhum dado de estoque encontrado.")
+                estoque_produtos = []
+                salvar_estoque(estoque_produtos)
+                modo_somente_leitura = False
+            elif resultado_recuperacao == RECUPERACAO_INDISPONIVEL:
+                print("Não foi possível recuperar o estoque.")
+                return
+
+    else:
+        conectar_banco_existente()
+
+    if not modo_recuperacao:
+        resultado_sincronizacao = verificar_sincronizacao()
+        if resultado_sincronizacao == SINCRONIZACAO_REALIZADA:
+            modo_somente_leitura = False
+        elif resultado_sincronizacao == CONTINUAR_DADOS_ANTIGOS:
+            modo_somente_leitura = True
+        elif resultado_sincronizacao == ENCERRAR_SISTEMA:
+            print("Encerrando o sistema.")
+            return
+        else:
+            raise ValueError(f"Resultado de sincronização desconhecido: {resultado_sincronizacao}")
+
     while True:
-        opcao_usuario = exibir_menu(modo_somente_leitura)
+        opcao_usuario = exibir_menu(modo_somente_leitura, modo_recuperacao)
 
         if opcao_usuario == "1":
             if menu_visualizacao(estoque_produtos, modo_somente_leitura):
                 break
+
+        elif (
+            not modo_recuperacao
+            and(
+            (modo_somente_leitura and opcao_usuario == "2")
+            or (not modo_somente_leitura and opcao_usuario == "5")
+            )
+        ):
+            resultado_sincronizacao = sincronizar_banco()
+                
+            if resultado_sincronizacao == SINCRONIZACAO_REALIZADA:
+                modo_somente_leitura = False
+                estoque_produtos = carregar_estoque()
+                print("Sincronização concluída. O sistema está no modo atualizado")
+            elif resultado_sincronizacao == PRIMEIRA_SINCRONIZACAO:
+                print("Nenhuma sincronização anterior encontrada. Não foi possível atualizar o banco.")
 
         elif opcao_usuario == "2":
             if not modo_somente_leitura:

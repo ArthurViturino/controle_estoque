@@ -1,4 +1,8 @@
+# Arquivos de dados locais.
+estoque.json
 estoque_backup.json
 estoque.db
+
+# Arquivos de cache do Python.
 __pycache__/
 *.py[cod]

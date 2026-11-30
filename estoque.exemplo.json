@@ -1,0 +1,20 @@
+[
+    {
+        "nome": "Monitor 144Hz",
+        "quantidade": 10,
+        "preco": 750.00,
+        "categoria": "Monitores"
+    },
+    {
+        "nome": "Mouse Básico",
+        "quantidade": 18,
+        "preco": 32.00,
+        "categoria": "Periféricos"
+    },
+    {
+        "nome": "Cadeira Gamer",
+        "quantidade": 5,
+        "preco": 850.00,
+        "categoria": "Móveis"
+    }
+]
