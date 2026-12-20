@@ -1,85 +1,37 @@
-# v1.8.3 - Sistema de Controle de Estoque em Python.
+# v1.8.4 - Sistema de Controle de Estoque em Python.
 
 # Bibliotecas e importações.
-import json
 import os
-import unicodedata
+
+from utils import normalizar_texto
+
 from database import (
-    CONTINUAR_DADOS_ANTIGOS,
-    ENCERRAR_SISTEMA,
-    SINCRONIZACAO_REALIZADA,
-    PRIMEIRA_SINCRONIZACAO,
-    RECUPERACAO_DISPONIVEL,
-    PRIMEIRA_EXECUCAO,
-    RECUPERACAO_INDISPONIVEL,
     inicializar_banco,
     conectar_banco_existente,
-    verificar_recuperacao_estoque,
-    verificar_sincronizacao,
-    sincronizar_banco,
     consulta_produtos,
+    cadastrar_produto as cadastrar_produto_db,
+    excluir_produto as excluir_produto_db,
+    registrar_entrada_db,
+    registrar_saida_db,
 )
 
-def normalizar_texto(texto):
-    texto = unicodedata.normalize("NFD", texto)
-
-    texto_sem_acentos = ""
-
-    for caractere in texto:
-        if unicodedata.category(caractere) != "Mn":
-            texto_sem_acentos += caractere
-
-    return texto_sem_acentos.lower().strip()
-
-# Carregar dados do estoque.json
-def carregar_estoque():
-    if os.path.exists("estoque.json"):
-        try:
-            with open("estoque.json", "r", encoding="utf-8") as arquivo:
-                estoque = json.load(arquivo)
-        except json.JSONDecodeError:
-            raise ValueError("Erro: O arquivo estoque.json não contém um JSON válido.")
-        if not isinstance(estoque, list):
-            raise ValueError("Erro: O arquivo estoque.json não contém uma lista válida.")
-    else:
-            raise FileNotFoundError("Erro: O arquivo estoque.json não foi encontrado.")
-    return estoque
-
 # Menu principal do sistema.
-def exibir_menu(modo_somente_leitura, modo_recuperacao):
+def exibir_menu():
 
     print("\n=== Sistema de Controle de Estoque ===")
 
-    if modo_recuperacao:
-        print("\n[MODO DE RECUPERAÇÃO]")
-        print("O sistema está em modo de recuperação de dados.")
-        print("Operações de estoque estão temporariamente bloqueadas.")
-
-        print("0 - Encerrar o sistema")
-        print("1 - Visualizar Estoque Atual")
-
-    elif modo_somente_leitura:
-        print("\n[MODO SOMENTE LEITURA]")
-        print("Os dados exibidos são da última sincronização.")
-        print("Operações de estoque estão temporariamente bloqueadas.")
-
-        print("0 - Encerrar o sistema")
-        print("1 - Visualizar Estoque Atual")
-
-    else:
-        print("0 - Encerrar o sistema")
-        print("1 - Visualizar Estoque Atual")
-        print("2 - Registrar Entrada de Produto")
-        print("3 - Registrar Saída de Produto")
-        print("4 - Gerenciar Produtos")
-        print("5 - Sincronizar banco de dados")
+    print("0 - Encerrar o sistema")
+    print("1 - Visualizar Estoque Atual")
+    print("2 - Registrar Entrada de Produto")
+    print("3 - Registrar Saída de Produto")
+    print("4 - Gerenciar Produtos")
 
     opcao_usuario = input("Escolha uma opção: ")
 
     return opcao_usuario
 
 # Submenu de visualização do estoque.
-def menu_visualizacao(estoque_produtos, modo_somente_leitura):
+def menu_visualizacao():
     while True:
         print("\n=== Visualizar Estoque ===")
         print("0 - Encerrar o sistema")
@@ -94,30 +46,21 @@ def menu_visualizacao(estoque_produtos, modo_somente_leitura):
             return True
 
         elif opcao == "1":
-            if modo_somente_leitura:
-                produtos = consulta_produtos()
-            else:
-                produtos = estoque_produtos
-
-            visualizar_estoque(produtos)
+            visualizar_estoque()
 
         elif opcao == "2":
-            if modo_somente_leitura:
-                produtos = consulta_produtos()
-            else:
-                produtos = estoque_produtos
-
-            if menu_categorias(produtos):
+            if menu_categorias():
                 return True
 
         elif opcao == "3":
+            print("Voltando ao menu principal...")
             return False
 
         else:
             print("Opção inválida. Por favor, escolha uma opção válida.")
 
 # Submenu de gerenciamento de produtos.
-def gerenciamento_produtos(estoque_produtos):
+def gerenciamento_produtos():
     while True:
         print("\n=== Gerenciamento de Produtos ===")
         print("0 - Voltar ao menu principal")
@@ -132,23 +75,26 @@ def gerenciamento_produtos(estoque_produtos):
             return False
 
         elif opcao == "1":
-            cadastrar_produto(estoque_produtos)
+            cadastrar_produto()
 
         elif opcao == "2":
-            excluir_produto(estoque_produtos)
+            excluir_produto()
 
         elif opcao == "3":
-            pesquisar_produto(estoque_produtos)
+            pesquisar_produto()
 
         else:
             print("Opção inválida. Por favor, escolha uma opção válida.")
 
 # Menu principal, opção 1 - Visualizar estoque.
-def visualizar_estoque(estoque_produtos):
+def visualizar_estoque(produtos=None):
+    if produtos is None:
+        produtos = consulta_produtos()
+
     print("\n" + "=== Estoque Atual ===".center(69))
     print()
 
-    if not estoque_produtos:
+    if not produtos:
         print("Não há produtos cadastrados no estoque.".center(69))
         return
 
@@ -157,7 +103,7 @@ def visualizar_estoque(estoque_produtos):
     print(f"{'Produto':<15}{'Quantidade':^12}{'Preço':>12}{'Categoria':>15}{'Valor Total':>15}")
     print("-" * 70)
 
-    for produto in estoque_produtos:
+    for produto in produtos:
         print(f"{produto['nome']:<15}{produto['quantidade']:^12}{produto['preco']:>12.2f}{produto['categoria']:>16}{produto['quantidade'] * produto['preco']:>13.2f}")
         valor_total_estoque += produto['quantidade'] * produto['preco']
 
@@ -165,7 +111,7 @@ def visualizar_estoque(estoque_produtos):
     print(f"Valor total do estoque: R${valor_total_estoque:.2f}")
 
 # Menu principal, opção 2 - Registrar entrada de produto.
-def registrar_entrada(estoque_produtos):
+def registrar_entrada():
     print("\n=== Registrar Entrada de Produto ===")
 
     while True:
@@ -174,9 +120,10 @@ def registrar_entrada(estoque_produtos):
         if nome_produto == "0":
             print("Operação cancelada. Voltando ao menu principal...")
             return
+        produtos = consulta_produtos()
 
         produto_encontrado = None
-        for produto in estoque_produtos:
+        for produto in produtos:
             if normalizar_texto(produto["nome"]) == normalizar_texto(nome_produto):
                 produto_encontrado = produto
                 break
@@ -201,13 +148,12 @@ def registrar_entrada(estoque_produtos):
                 continue
             break
 
-        produto_encontrado["quantidade"] += quantidade_entrada
-        salvar_estoque(estoque_produtos)
+        registrar_entrada_db(produto_encontrado["id"], quantidade_entrada)
         print("Quantidade atualizada com sucesso.")
         break
 
 # Menu principal, opção 3 - Registrar saída de produto.
-def registrar_saida(estoque_produtos):
+def registrar_saida():
     print("\n=== Registrar Saída de Produto ===")
 
     while True:
@@ -216,9 +162,10 @@ def registrar_saida(estoque_produtos):
         if nome_produto == "0":
             print("Operação cancelada. Voltando ao menu principal...")
             return
+        produtos = consulta_produtos()
 
         produto_encontrado = None
-        for produto in estoque_produtos:
+        for produto in produtos:
             if normalizar_texto(produto["nome"]) == normalizar_texto(nome_produto):
                 produto_encontrado = produto
                 break
@@ -247,21 +194,21 @@ def registrar_saida(estoque_produtos):
                 continue
             break
 
-        produto_encontrado["quantidade"] -= quantidade_saida
-        salvar_estoque(estoque_produtos)
+        registrar_saida_db(produto_encontrado["id"], quantidade_saida)
         print("Quantidade atualizada com sucesso.")
         break
 
 # Filtrar por categoria.
-def menu_categorias(estoque_produtos):
-    if not estoque_produtos:
+def menu_categorias():
+    produtos = consulta_produtos()
+    if not produtos:
         print("\n" + "=== Categorias ===".center(69))
         print("Não existem categorias cadastradas.".center(69))
         return False
 
     categorias_produtos = []
 
-    for produto in estoque_produtos:
+    for produto in produtos:
         categoria = produto["categoria"]
 
         if normalizar_texto(categoria) not in [
@@ -300,7 +247,7 @@ def menu_categorias(estoque_produtos):
 
     produtos_filtrados = []
 
-    for produto in estoque_produtos:
+    for produto in produtos:
         if normalizar_texto(produto["categoria"]) == normalizar_texto(categoria_escolhida):
             produtos_filtrados.append(produto)
 
@@ -308,7 +255,9 @@ def menu_categorias(estoque_produtos):
     return False
 
 # Submenu de cadastro de produto.
-def cadastrar_produto(estoque_produtos):
+def cadastrar_produto():
+    produtos = consulta_produtos()
+
     print("\n" + "=== Cadastrar Novo Produto ===".center(69))
 
     while True:
@@ -323,7 +272,7 @@ def cadastrar_produto(estoque_produtos):
             continue
 
         produto_existente = False
-        for produto in estoque_produtos:
+        for produto in produtos:
             if normalizar_texto(produto["nome"]) == normalizar_texto(nome_cadastro):
                 produto_existente = True
                 break
@@ -361,7 +310,7 @@ def cadastrar_produto(estoque_produtos):
             print("Preencha a categoria do produto.")
             continue
 
-        for produto in estoque_produtos:
+        for produto in produtos:
             if normalizar_texto(produto["categoria"]) == normalizar_texto(categoria_cadastro):
                 categoria_cadastro = produto["categoria"]
                 print(f"Categoria já cadastrada. Utilizando categoria existente: {categoria_cadastro}")
@@ -395,21 +344,28 @@ def cadastrar_produto(estoque_produtos):
             continue
 
         if opcao_confirmacao == 0:
-            estoque_produtos.append(novo_produto)
-            salvar_estoque(estoque_produtos)
-            print("Produto cadastrado com sucesso.")
+            codigo_produto = cadastrar_produto_db(
+                novo_produto["nome"],
+                novo_produto["quantidade"],
+                novo_produto["preco"],
+                novo_produto["categoria"]
+            )
+            print(f"Produto cadastrado com sucesso! Código: {codigo_produto}")
+
         elif opcao_confirmacao == 1:
             print("Cadastro cancelado.")
+            
         break
 
 # Submenu de exclusão de produto.
-def excluir_produto(estoque_produtos):
+def excluir_produto():
+    produtos = consulta_produtos()
     print("\n" + "=== Excluir Produto ===".center(69))
     print()
 
     categorias_produtos = []
 
-    for produto in estoque_produtos:
+    for produto in produtos:
         categoria = produto["categoria"]
 
         if normalizar_texto(categoria) not in [
@@ -420,7 +376,7 @@ def excluir_produto(estoque_produtos):
     while True:
         print("=== Categorias ===".center(69))
         print()
-        print("0 - Encerrar o sistema")
+        print("0 - Voltar ao menu de gerenciamento")
 
         for indice, categoria in enumerate(categorias_produtos, start=1):
             print(f"{indice} - {categoria}")
@@ -434,7 +390,7 @@ def excluir_produto(estoque_produtos):
             continue
 
         if opcao_categoria == 0:
-            print("Encerrando o sistema...")
+            print("Voltando ao menu de gerenciamento...")
             return False
 
         if opcao_categoria == len(categorias_produtos) + 1:
@@ -449,7 +405,7 @@ def excluir_produto(estoque_produtos):
 
     produtos_categoria = []
 
-    for produto in estoque_produtos:
+    for produto in produtos:
         if normalizar_texto(produto["categoria"]) == normalizar_texto(categoria_selecionada):
             produtos_categoria.append(produto)
 
@@ -498,8 +454,7 @@ def excluir_produto(estoque_produtos):
             continue
 
         if opcao_confirmacao_exclusao == 0:
-            estoque_produtos.remove(produto_selecionado_exclusao)
-            salvar_estoque(estoque_produtos)
+            excluir_produto_db(produto_selecionado_exclusao["id"])
             print("Produto excluído com sucesso.")
             return False
         
@@ -508,7 +463,8 @@ def excluir_produto(estoque_produtos):
             return False
 
 # Submenu de pesquisa de produto.
-def pesquisar_produto(estoque_produtos):
+def pesquisar_produto():
+    produtos = consulta_produtos()
     print("\n" + "=== Pesquisar Produto ===".center(69))
     print()
 
@@ -525,7 +481,7 @@ def pesquisar_produto(estoque_produtos):
         
         produtos_encontrados = []
 
-        for produto in estoque_produtos:
+        for produto in produtos:
             if nome_pesquisa in normalizar_texto(produto["nome"]):
                 produtos_encontrados.append(produto)
 
@@ -542,123 +498,28 @@ def pesquisar_produto(estoque_produtos):
 
 # Loop de suporte para o sistema principal.
 def main():
-    modo_recuperacao = False
-    try:
-        estoque_produtos = carregar_estoque()
-    except ValueError as e:
-        print(f"Erro ao carregar o estoque: {e}")
-
-        try:
-            conectar_banco_existente()
-            resultado_recuperacao = verificar_recuperacao_estoque()
-
-        except FileNotFoundError:
-            print("Não foi possível recuperar o estoque: banco de dados não encontrado.")
-            return
-
-        if resultado_recuperacao == RECUPERACAO_DISPONIVEL:
-            resposta = input("Deseja visualizar os dados da última sincronização? (s/n): ").strip().lower()
-
-            while resposta not in ["s", "sim", "ss", "n", "não", "nao"]:
-                print("Opção inválida.")
-                resposta = input("Deseja visualizar os dados da última sincronização? (s/n)").strip().lower()
-
-            if resposta in ["s", "sim", "ss"]:
-                modo_recuperacao = True
-                estoque_produtos = consulta_produtos()
-                modo_somente_leitura = True
-            else:
-                print("Encerrando o sistema.")
-                return
-        else:
-            print("Não foi possível recuperar o estoque.")
-            return
-
-    except FileNotFoundError as e:
-        print(f"Erro ao carregar o estoque: {e}")
-
-        try:
-            conectar_banco_existente()
-
-        except FileNotFoundError:
-            print("Primeira execução do sistema. Nenhum dado de estoque encontrado.")
-            estoque_produtos = []
-            salvar_estoque(estoque_produtos)
-            inicializar_banco()
-            modo_somente_leitura = False
-
-        else:
-            resultado_recuperacao = verificar_recuperacao_estoque()
-
-            if resultado_recuperacao == RECUPERACAO_DISPONIVEL:
-                modo_recuperacao = True
-                estoque_produtos = consulta_produtos()
-                modo_somente_leitura = True
-            elif resultado_recuperacao == PRIMEIRA_EXECUCAO:
-                print("Primeira execução do sistema. Nenhum dado de estoque encontrado.")
-                estoque_produtos = []
-                salvar_estoque(estoque_produtos)
-                modo_somente_leitura = False
-            elif resultado_recuperacao == RECUPERACAO_INDISPONIVEL:
-                print("Não foi possível recuperar o estoque.")
-                return
-
-    else:
+    if os.path.exists("estoque.db"):
         conectar_banco_existente()
-
-    if not modo_recuperacao:
-        resultado_sincronizacao = verificar_sincronizacao()
-        if resultado_sincronizacao == SINCRONIZACAO_REALIZADA:
-            modo_somente_leitura = False
-        elif resultado_sincronizacao == CONTINUAR_DADOS_ANTIGOS:
-            modo_somente_leitura = True
-        elif resultado_sincronizacao == ENCERRAR_SISTEMA:
-            print("Encerrando o sistema.")
-            return
-        else:
-            raise ValueError(f"Resultado de sincronização desconhecido: {resultado_sincronizacao}")
+    else:
+        print("Primeira execução do sistema. Inicializando banco de dados.")
+        inicializar_banco()
 
     while True:
-        opcao_usuario = exibir_menu(modo_somente_leitura, modo_recuperacao)
+        opcao_usuario = exibir_menu()
 
         if opcao_usuario == "1":
-            if menu_visualizacao(estoque_produtos, modo_somente_leitura):
+            if menu_visualizacao():
                 break
-
-        elif (
-            not modo_recuperacao
-            and(
-            (modo_somente_leitura and opcao_usuario == "2")
-            or (not modo_somente_leitura and opcao_usuario == "5")
-            )
-        ):
-            resultado_sincronizacao = sincronizar_banco()
                 
-            if resultado_sincronizacao == SINCRONIZACAO_REALIZADA:
-                modo_somente_leitura = False
-                estoque_produtos = carregar_estoque()
-                print("Sincronização concluída. O sistema está no modo atualizado")
-            elif resultado_sincronizacao == PRIMEIRA_SINCRONIZACAO:
-                print("Nenhuma sincronização anterior encontrada. Não foi possível atualizar o banco.")
-
         elif opcao_usuario == "2":
-            if not modo_somente_leitura:
-                registrar_entrada(estoque_produtos)
-            else:
-                print("Operação indisponível no modo somente leitura.")
+            registrar_entrada()
 
         elif opcao_usuario == "3":
-            if not modo_somente_leitura:
-                registrar_saida(estoque_produtos)
-            else:
-                print("Operação indisponível no modo somente leitura.")
+            registrar_saida()
 
         elif opcao_usuario == "4":
-            if not modo_somente_leitura:
-                if gerenciamento_produtos(estoque_produtos):
-                    break
-            else:
-                print("Operação indisponível no modo somente leitura.")
+            if gerenciamento_produtos():
+                break
 
         elif opcao_usuario == "0":
             print("Encerrando o sistema...")
@@ -667,10 +528,6 @@ def main():
         else:
             print("Opção inválida. Por favor, escolha uma opção válida.")
 
-# Iniciar/Salvar dados no estoque.json
-def salvar_estoque(estoque_produtos):
-    with open("estoque.json", "w", encoding="utf-8") as arquivo:
-        json.dump(estoque_produtos, arquivo, ensure_ascii=False, indent=4)
-
+# Iniciar o sistema.
 if __name__ == "__main__":
     main()
