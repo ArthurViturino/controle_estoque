@@ -1,4 +1,4 @@
-# v1.8.4 - Sistema de Controle de Estoque em Python.
+# v1.8.5 - Sistema de Controle de Estoque em Python.
 
 # Bibliotecas e importações.
 import os
@@ -13,6 +13,7 @@ from database import (
     excluir_produto as excluir_produto_db,
     registrar_entrada_db,
     registrar_saida_db,
+    fechar_conexao,
 )
 
 # Menu principal do sistema.
@@ -498,35 +499,38 @@ def pesquisar_produto():
 
 # Loop de suporte para o sistema principal.
 def main():
-    if os.path.exists("estoque.db"):
-        conectar_banco_existente()
-    else:
-        print("Primeira execução do sistema. Inicializando banco de dados.")
-        inicializar_banco()
-
-    while True:
-        opcao_usuario = exibir_menu()
-
-        if opcao_usuario == "1":
-            if menu_visualizacao():
-                break
-                
-        elif opcao_usuario == "2":
-            registrar_entrada()
-
-        elif opcao_usuario == "3":
-            registrar_saida()
-
-        elif opcao_usuario == "4":
-            if gerenciamento_produtos():
-                break
-
-        elif opcao_usuario == "0":
-            print("Encerrando o sistema...")
-            break
-
+    try:
+        if os.path.exists("estoque.db"):
+            conectar_banco_existente()
         else:
-            print("Opção inválida. Por favor, escolha uma opção válida.")
+            print("Primeira execução do sistema. Inicializando banco de dados.")
+            inicializar_banco()
+
+        while True:
+            opcao_usuario = exibir_menu()
+
+            if opcao_usuario == "1":
+                if menu_visualizacao():
+                    break
+                    
+            elif opcao_usuario == "2":
+                registrar_entrada()
+
+            elif opcao_usuario == "3":
+                registrar_saida()
+
+            elif opcao_usuario == "4":
+                if gerenciamento_produtos():
+                    break
+
+            elif opcao_usuario == "0":
+                print("Encerrando o sistema...")
+                break
+
+            else:
+                print("Opção inválida. Por favor, escolha uma opção válida.")
+    finally:
+        fechar_conexao()
 
 # Iniciar o sistema.
 if __name__ == "__main__":

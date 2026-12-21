@@ -1,8 +1,13 @@
 ﻿# Bibliotecas.
 import sqlite3
+
 import os
+DIRETORIO_PROJETO = os.path.dirname(os.path.abspath(__file__))
+CAMINHO_BANCO = os.path.join(DIRETORIO_PROJETO, "estoque.db")
 
 from utils import normalizar_texto
+
+from pathlib import Path
 
 PRODUTO_ATIVO = 1
 PRODUTO_INATIVO = 0
@@ -29,8 +34,8 @@ def criar_tabelas():
             quantidade INTEGER NOT NULL CHECK (quantidade >= 0),
             preco REAL NOT NULL CHECK (preco > 0),
             categoria_id INTEGER NOT NULL,
-            codigo_produto TEXT UNIQUE,
-            ativo INTEGER NOT NULL DEFAULT 1,
+            codigo_produto TEXT NOT NULL UNIQUE,
+            ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
             FOREIGN KEY (categoria_id) REFERENCES categorias (id)
         )
     """)
@@ -72,7 +77,7 @@ def atualizar_estrutura_banco():
 # Inicialização do banco de dados.
 def inicializar_banco():
     global conexao, cursor
-    conexao = sqlite3.connect("estoque.db")
+    conexao = sqlite3.connect(CAMINHO_BANCO)
     cursor = conexao.cursor()
     cursor.execute("PRAGMA foreign_keys = ON")
     criar_tabelas()
@@ -81,12 +86,14 @@ def inicializar_banco():
 def conectar_banco_existente():
     global conexao, cursor
 
-    if not os.path.exists("estoque.db"):
+    if not os.path.exists(CAMINHO_BANCO):
         raise FileNotFoundError("O banco de dados não existe.")
     
-    conexao = sqlite3.connect("file:estoque.db?mode=rw", uri=True)
+    uri_banco = f"{Path(CAMINHO_BANCO).as_uri()}?mode=rw"
+    conexao = sqlite3.connect(uri_banco, uri=True)
     cursor = conexao.cursor()
     cursor.execute("PRAGMA foreign_keys = ON")
+    atualizar_estrutura_banco()
 
 # Cadastro de produtos.
 def cadastrar_produto(nome, quantidade, preco, categoria):
@@ -271,3 +278,12 @@ def excluir_produto(produto_id):
         raise
 
     conexao.commit()
+
+# Fechar conexão com o banco de dados.
+def fechar_conexao():
+    global conexao, cursor
+
+    if conexao is not None:
+        conexao.close()
+        conexao = None
+        cursor = None
