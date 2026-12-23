@@ -67,7 +67,7 @@ class TestDatabase(unittest.TestCase):
             "Mouse", 15, 50.00, "Informática"
         )
         database.cursor.execute("""
-            SELECT id, categoria_id, ativo
+            SELECT id
             FROM produtos
             WHERE codigo_produto = ?
         """, (codigo_produto,))
@@ -130,13 +130,13 @@ class TestDatabase(unittest.TestCase):
             "Monitor", 10, 800.00, "Informática"
         )
         database.cursor.execute("""
-            SELECT id, quantidade, ativo
+            SELECT id, ativo
             FROM produtos
             WHERE codigo_produto = ?
         """, (codigo_produto,))
         produto = database.cursor.fetchone()
         self.assertIsNotNone(produto)
-        self.assertEqual(database.PRODUTO_ATIVO, produto[2])
+        self.assertEqual(database.PRODUTO_ATIVO, produto[1])
         produto_id = produto[0]
 
         database.registrar_entrada_db(produto_id, 5)
@@ -150,20 +150,10 @@ class TestDatabase(unittest.TestCase):
         movimentacao = database.cursor.fetchone()
         self.assertIsNotNone(movimentacao)
         self.assertEqual(5, movimentacao[1])
-
-        database.cursor.execute("""
-            SELECT id, quantidade, tipo_movimentacao
-            FROM movimentacoes
-            WHERE produto_id = ?
-        """, (produto_id,))
-
-        movimentacao = database.cursor.fetchone()
-        self.assertIsNotNone(movimentacao)
-        self.assertEqual(5, movimentacao[1])
         self.assertEqual("entrada", movimentacao[2])
 
         database.cursor.execute("""
-            SELECT id, quantidade, ativo
+            SELECT id, quantidade
             FROM produtos
             WHERE id = ?
         """, (produto_id,))
@@ -177,13 +167,13 @@ class TestDatabase(unittest.TestCase):
             "Impressora", 8, 1200.00, "Informática"
         )
         database.cursor.execute("""
-            SELECT id, quantidade, ativo
+            SELECT id, ativo
             FROM produtos
             WHERE codigo_produto = ?
         """, (codigo_produto,))
         produto = database.cursor.fetchone()
         self.assertIsNotNone(produto)
-        self.assertEqual(database.PRODUTO_ATIVO, produto[2])
+        self.assertEqual(database.PRODUTO_ATIVO, produto[1])
         produto_id = produto[0]
 
         database.registrar_saida_db(produto_id, 3)
@@ -200,7 +190,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual("saida", movimentacao[2])
 
         database.cursor.execute("""
-            SELECT id, quantidade, ativo
+            SELECT id, quantidade
             FROM produtos
             WHERE id = ?
         """, (produto_id,))
@@ -308,6 +298,14 @@ class TestDatabase(unittest.TestCase):
         self.assertIsNotNone(produto)
         self.assertEqual(4, produto[1])
 
+        database.cursor.execute("""
+            SELECT id
+            FROM movimentacoes
+            WHERE produto_id = ?
+        """, (produto_id,))
+        movimentacao = database.cursor.fetchone()
+        self.assertIsNone(movimentacao)
+
     def test_consulta_produtos(self):
         database.cadastrar_produto("Notebook", 10, 3500.00, "Informática")
         database.cadastrar_produto("Mouse", 15, 50.00, "Informática")
@@ -340,3 +338,97 @@ class TestDatabase(unittest.TestCase):
 
         with self.assertRaises(sqlite3.ProgrammingError):
             self.conexao.execute("SELECT 1")
+
+    def test_cadastrar_produto_dados_invalidos(self):
+        casos_invalidos = [
+            ("quantidade negativa", "Produto quantidade negativa", -1, 10.00),
+            ("preco zero", "Produto preco zero", 1, 0),
+            ("preco negativo", "Produto preco negativo", 1, -10.00),
+            ("preco NaN", "Produto preco NaN", 1, float("nan")),
+            ("preco infinito", "Produto preco infinito", 1, float("inf")),
+        ]
+
+        for caso, nome, quantidade, preco in casos_invalidos:
+            with self.subTest(caso=caso):
+                with self.assertRaises(ValueError):
+                    database.cadastrar_produto(
+                        nome, quantidade, preco, "Categoria"
+                    )
+
+                database.cursor.execute("""
+                    SELECT COUNT(*)
+                    FROM produtos
+                    WHERE nome = ?
+                """, (nome,))
+                self.assertEqual(0, database.cursor.fetchone()[0])
+
+    def test_gerar_codigos_produto(self):
+        codigo_primeiro = database.cadastrar_produto(
+            "Produto A", 1, 10.00, "Informática"
+        )
+        codigo_segundo = database.cadastrar_produto(
+            "Produto B", 1, 10.00, "Informática"
+        )
+        codigo_outra_categoria = database.cadastrar_produto(
+            "Produto C", 1, 10.00, "Papelaria"
+        )
+
+        database.cursor.execute("""
+            SELECT id, nome
+            FROM categorias
+            WHERE nome IN (?, ?)
+        """, ("Informática", "Papelaria"))
+        categorias = {
+            nome: categoria_id
+            for categoria_id, nome in database.cursor.fetchall()
+        }
+
+        self.assertEqual(f"{categorias['Informática']}.1", codigo_primeiro)
+        self.assertEqual(f"{categorias['Informática']}.2", codigo_segundo)
+        self.assertEqual(
+            f"{categorias['Papelaria']}.1",
+            codigo_outra_categoria
+        )
+
+    def test_impedir_movimentacao_produto_inexistente(self):
+        produto_id_inexistente = 999
+
+        with self.assertRaises(ValueError):
+            database.registrar_entrada_db(produto_id_inexistente, 1)
+        with self.assertRaises(ValueError):
+            database.registrar_saida_db(produto_id_inexistente, 1)
+
+        database.cursor.execute("SELECT COUNT(*) FROM movimentacoes")
+        self.assertEqual(0, database.cursor.fetchone()[0])
+
+    def test_preservar_historico_apos_excluir_produto(self):
+        codigo_produto = database.cadastrar_produto(
+            "Webcam", 5, 150.00, "Informática"
+        )
+        database.cursor.execute("""
+            SELECT id
+            FROM produtos
+            WHERE codigo_produto = ?
+        """, (codigo_produto,))
+        produto_id = database.cursor.fetchone()[0]
+
+        database.registrar_entrada_db(produto_id, 2)
+        database.excluir_produto(produto_id)
+
+        database.cursor.execute("""
+            SELECT ativo
+            FROM produtos
+            WHERE id = ?
+        """, (produto_id,))
+        self.assertEqual(database.PRODUTO_INATIVO, database.cursor.fetchone()[0])
+        self.assertNotIn(
+            produto_id,
+            [produto["id"] for produto in database.consulta_produtos()]
+        )
+
+        database.cursor.execute("""
+            SELECT quantidade, tipo_movimentacao
+            FROM movimentacoes
+            WHERE produto_id = ?
+        """, (produto_id,))
+        self.assertEqual([(2, "entrada")], database.cursor.fetchall())

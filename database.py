@@ -1,13 +1,14 @@
 ﻿# Bibliotecas.
-import sqlite3
-
+import math
 import os
-DIRETORIO_PROJETO = os.path.dirname(os.path.abspath(__file__))
-CAMINHO_BANCO = os.path.join(DIRETORIO_PROJETO, "estoque.db")
+import sqlite3
+from pathlib import Path
 
 from utils import normalizar_texto
 
-from pathlib import Path
+DIRETORIO_PROJETO = os.path.dirname(os.path.abspath(__file__))
+CAMINHO_BANCO = os.path.join(DIRETORIO_PROJETO, "estoque.db")
+
 
 PRODUTO_ATIVO = 1
 PRODUTO_INATIVO = 0
@@ -97,6 +98,27 @@ def conectar_banco_existente():
 
 # Cadastro de produtos.
 def cadastrar_produto(nome, quantidade, preco, categoria):
+    if not isinstance(nome, str):
+        raise ValueError("O nome do produto deve ser uma string.")
+    if not nome.strip():
+        raise ValueError("O nome do produto não pode ser vazio ou apenas espaços em branco.")
+
+    if not isinstance(categoria, str):
+        raise ValueError("O nome da categoria deve ser uma string.")
+    if not categoria.strip():
+        raise ValueError("O nome da categoria não pode ser vazio ou apenas espaços em branco.")
+
+    if not isinstance(quantidade, int) or isinstance(quantidade, bool):
+        raise ValueError("A quantidade deve ser um número inteiro.")
+    if not isinstance(preco, (int, float)) or isinstance(preco, bool):
+        raise ValueError("O preço deve ser um número.")
+
+    if quantidade < 0:
+        raise ValueError("A quantidade não pode ser negativa.")
+    if not math.isfinite(preco):
+        raise ValueError("O preço deve ser um número finito.")
+    if preco <= 0:
+        raise ValueError("O preço deve ser maior que zero.")
 
     try:
         cursor.execute("""
@@ -207,6 +229,18 @@ def consulta_produtos():
 
         produtos.append(produto)
     return produtos
+
+# Consulta de categorias.
+def consulta_categoria(nome):
+    cursor.execute("SELECT nome FROM categorias")
+
+    categorias = cursor.fetchall()
+
+    for categoria in categorias:
+        if normalizar_texto(categoria[0]) == normalizar_texto(nome):
+            return categoria[0]
+
+    return None
 
 # Registro de entrada de produtos.
 def registrar_entrada_db(produto_id, quantidade):
